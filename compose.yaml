@@ -24,6 +24,48 @@ services:
         depends_on:
             - mysql
             - redis
+    horizon:
+        build:
+            context: './vendor/laravel/sail/runtimes/8.5'
+            dockerfile: Dockerfile
+            args:
+                WWWGROUP: '${WWWGROUP}'
+        image: 'sail-8.5/app'
+        command: ['php', 'artisan', 'horizon']
+        extra_hosts:
+            - 'host.docker.internal:host-gateway'
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+        restart: unless-stopped
+        # Horizon finishes in-flight jobs on SIGTERM; grace must exceed the longest job timeout (60s).
+        stop_grace_period: 75s
+    boost-mcp:
+        # stdio MCP server, not a daemon: started on demand by Claude Code via
+        # `docker compose run --rm -T boost-mcp` (see .mcp.json). The profile keeps `sail up` from starting it.
+        profiles: ['mcp']
+        image: 'sail-8.5/app'
+        command: ['php', 'artisan', 'boost:mcp']
+        stdin_open: true
+        environment:
+            WWWUSER: '${WWWUSER}'
+            LARAVEL_SAIL: 1
+        volumes:
+            - '.:/var/www/html'
+        networks:
+            - sail
+        depends_on:
+            - mysql
+            - redis
     mysql:
         image: 'mysql:8.4'
         ports:

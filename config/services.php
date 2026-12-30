@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'onlyfansapi' => [
+        'key' => env('ONLYFANSAPI_API_KEY'),
+        'connect_timeout' => (float) env('ONLYFANSAPI_CONNECT_TIMEOUT', 5),
+        'timeout' => (float) env('ONLYFANSAPI_TIMEOUT', 15),
+    ],
+
 ];

@@ -30,4 +30,18 @@ class ProfileFactory extends Factory
             'last_refreshed_at' => now(),
         ];
     }
+
+    /**
+     * The incident profile as it was after its last valid refresh, two days ago.
+     */
+    public function lastValidBeforeIncident(): static
+    {
+        return $this->state(fn (): array => [
+            'username' => 'incident-profile',
+            'likes' => 120000,
+            'revision' => 10,
+            'last_attempted_at' => now()->subDays(2),
+            'last_refreshed_at' => now()->subDays(2),
+        ]);
+    }
 }

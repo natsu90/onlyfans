@@ -4,18 +4,17 @@ namespace Tests\Feature\Console\Commands;
 
 use App\Models\Profile;
 use GuzzleHttp\Exception\ConnectException;
-use GuzzleHttp\Handler\MockHandler;
-use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\FakesOnlyFansUpstream;
 use Tests\TestCase;
 use Throwable;
 
 class FetchProfileTest extends TestCase
 {
-    use LazilyRefreshDatabase;
+    use FakesOnlyFansUpstream, LazilyRefreshDatabase;
 
     public function test_valid_response_stores_the_full_profile(): void
     {
@@ -140,20 +139,12 @@ class FetchProfileTest extends TestCase
         $this->assertCount(1, $upstream);
     }
 
-    private function fakeUpstream(Response|Throwable ...$responses): MockHandler
-    {
-        $upstream = new MockHandler($responses);
-        $this->app->instance('onlyfansapi.handler', HandlerStack::create($upstream));
-
-        return $upstream;
-    }
-
     /**
      * @param  array<string, mixed>  $overrides
      */
     private function liveBody(array $overrides = []): string
     {
-        $body = json_decode(file_get_contents(base_path('tests/Fixtures/OnlyFans/live-profile.json')), true);
+        $body = json_decode(self::fixture('live-profile'), true);
         $body['data'] = [...$body['data'], ...$overrides];
 
         return json_encode($body);

@@ -2,9 +2,12 @@
 
 namespace App\Services\OnlyFans;
 
+use App\DTOs\ProfileSnapshot;
 use App\Exceptions\InvalidProfileResponse;
+use Carbon\CarbonImmutable;
 use OnlyFansAPI\Client;
 use OnlyFansAPI\Core\Exceptions\APIException;
+use Throwable;
 
 class ProfileFetcher
 {
@@ -28,6 +31,114 @@ class ProfileFetcher
             ],
         );
 
-        return ProfileSnapshot::fromLiveResponse(json_decode((string) $response->getBody(), true), $username);
+        return $this->parse(json_decode((string) $response->getBody(), true), $username);
+    }
+
+    /**
+     * Validate a response before anything is allowed to reach the database.
+     *
+     * @throws InvalidProfileResponse
+     */
+    private function parse(mixed $response, string $requestedUsername): ProfileSnapshot
+    {
+        $data = is_array($response) ? ($response['data'] ?? null) : null;
+
+        if (! is_array($data)) {
+            throw new InvalidProfileResponse('data object is missing');
+        }
+
+        if (! is_string($data['username'] ?? null) || mb_strtolower($data['username']) !== $requestedUsername) {
+            throw new InvalidProfileResponse('username does not match the requested profile');
+        }
+
+        if (! is_int($data['id'] ?? null) || $data['id'] < 1) {
+            throw new InvalidProfileResponse('id is missing or invalid');
+        }
+
+        return new ProfileSnapshot(
+            onlyfansId: $data['id'],
+            likes: $this->likes($data),
+            observedAt: $this->observedAt($response),
+            payload: $data,
+            name: $this->text($data, 'name'),
+            about: $this->text($data, 'about'),
+            location: $this->text($data, 'location'),
+            website: $this->text($data, 'website'),
+            avatarUrl: $this->text($data, 'avatar'),
+            headerUrl: $this->text($data, 'header'),
+            isVerified: is_bool($data['isVerified'] ?? null) ? $data['isVerified'] : null,
+            joinedOn: $this->date($data['joinDate'] ?? null),
+            subscribePrice: is_numeric($data['subscribePrice'] ?? null) ? $data['subscribePrice'] : null,
+            postsCount: $this->count($data, 'postsCount'),
+            photosCount: $this->count($data, 'photosCount'),
+            videosCount: $this->count($data, 'videosCount'),
+        );
+    }
+
+    /**
+     * Likes received are "favoritedCount"; "favoritesCount" is likes given.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @throws InvalidProfileResponse
+     */
+    private function likes(array $data): int
+    {
+        $likes = $data['favoritedCount'] ?? null;
+
+        if ($likes === null) {
+            throw new InvalidProfileResponse('favoritedCount is missing');
+        }
+
+        $likes = is_int($likes) || is_string($likes) ? filter_var($likes, FILTER_VALIDATE_INT) : false;
+
+        if ($likes === false || $likes < 0) {
+            throw new InvalidProfileResponse('favoritedCount is not a non-negative integer');
+        }
+
+        return $likes;
+    }
+
+    /**
+     * A cached response describes the profile when it was cached, not when we asked.
+     *
+     * @param  array<string, mixed>  $response
+     */
+    private function observedAt(array $response): CarbonImmutable
+    {
+        $isCached = data_get($response, '_meta._cache.is_cached') === true;
+
+        return ($isCached ? $this->date(data_get($response, '_meta._cache.cached_at')) : null) ?? CarbonImmutable::now();
+    }
+
+    private function date(mixed $value): ?CarbonImmutable
+    {
+        if (! is_string($value) || $value === '') {
+            return null;
+        }
+
+        try {
+            return CarbonImmutable::parse($value)->utc();
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function text(array $data, string $key): ?string
+    {
+        return is_string($data[$key] ?? null) ? $data[$key] : null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function count(array $data, string $key): ?int
+    {
+        $count = $data[$key] ?? null;
+
+        return is_int($count) && $count >= 0 ? $count : null;
     }
 }

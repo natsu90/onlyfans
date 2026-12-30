@@ -2,7 +2,7 @@
 
 namespace App\Jobs;
 
-use App\Actions\BrokenRefreshProfile;
+use App\Actions\RefreshProfile;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -18,7 +18,7 @@ class RefreshProfileJob implements ShouldQueue
     /**
      * Execute the job.
      */
-    public function handle(BrokenRefreshProfile $refreshProfile): void
+    public function handle(RefreshProfile $refreshProfile): void
     {
         $refreshProfile->handle($this->username);
     }

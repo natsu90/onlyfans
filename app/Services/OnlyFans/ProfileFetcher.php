@@ -41,10 +41,50 @@ class ProfileFetcher
      */
     private function parse(mixed $response, string $requestedUsername): ProfileSnapshot
     {
-        $data = is_array($response) ? ($response['data'] ?? null) : null;
+        if (! is_array($response)) {
+            throw new InvalidProfileResponse('body is not a JSON object');
+        }
+
+        return array_key_exists('data', $response)
+            ? $this->parseFullProfile($response, $requestedUsername)
+            : $this->parseRevisionedLikes($response);
+    }
+
+    /**
+     * Accept both incident formats: likes at the top level, or inside "profile".
+     *
+     * @param  array<string, mixed>  $response
+     *
+     * @throws InvalidProfileResponse
+     */
+    private function parseRevisionedLikes(array $response): ProfileSnapshot
+    {
+        $likes = array_key_exists('profile', $response)
+            ? $this->likes($response['profile'], 'likes')
+            : $this->likes($response, 'likes');
+
+        if (! is_int($response['revision'] ?? null) || $response['revision'] < 0) {
+            throw new InvalidProfileResponse('revision is missing or invalid');
+        }
+
+        return new ProfileSnapshot(
+            likes: $likes,
+            observedAt: CarbonImmutable::now(),
+            revision: $response['revision'],
+        );
+    }
+
+    /**
+     * @param  array<string, mixed>  $response
+     *
+     * @throws InvalidProfileResponse
+     */
+    private function parseFullProfile(array $response, string $requestedUsername): ProfileSnapshot
+    {
+        $data = $response['data'];
 
         if (! is_array($data)) {
-            throw new InvalidProfileResponse('data object is missing');
+            throw new InvalidProfileResponse('data is not an object');
         }
 
         if (! is_string($data['username'] ?? null) || mb_strtolower($data['username']) !== $requestedUsername) {
@@ -56,10 +96,11 @@ class ProfileFetcher
         }
 
         return new ProfileSnapshot(
-            onlyfansId: $data['id'],
-            likes: $this->likes($data),
+            // "favoritesCount" is likes given, not received.
+            likes: $this->likes($data, 'favoritedCount'),
             observedAt: $this->observedAt($response),
             payload: $data,
+            onlyfansId: $data['id'],
             name: $this->text($data, 'name'),
             about: $this->text($data, 'about'),
             location: $this->text($data, 'location'),
@@ -76,24 +117,22 @@ class ProfileFetcher
     }
 
     /**
-     * Likes received are "favoritedCount"; "favoritesCount" is likes given.
-     *
-     * @param  array<string, mixed>  $data
+     * An explicit zero is valid, but a missing value never becomes zero.
      *
      * @throws InvalidProfileResponse
      */
-    private function likes(array $data): int
+    private function likes(mixed $data, string $field): int
     {
-        $likes = $data['favoritedCount'] ?? null;
+        $likes = is_array($data) ? ($data[$field] ?? null) : null;
 
         if ($likes === null) {
-            throw new InvalidProfileResponse('favoritedCount is missing');
+            throw new InvalidProfileResponse("{$field} is missing");
         }
 
         $likes = is_int($likes) || is_string($likes) ? filter_var($likes, FILTER_VALIDATE_INT) : false;
 
         if ($likes === false || $likes < 0) {
-            throw new InvalidProfileResponse('favoritedCount is not a non-negative integer');
+            throw new InvalidProfileResponse("{$field} is not a non-negative integer");
         }
 
         return $likes;

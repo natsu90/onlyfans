@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Jobs;
 
+use App\Exceptions\InvalidProfileResponse;
 use App\Jobs\RefreshProfileJob;
 use App\Models\Profile;
 use GuzzleHttp\Psr7\Response;
@@ -33,6 +34,17 @@ class RefreshProfileJobTest extends TestCase
         $this->runJob();
 
         $this->assertStored(likes: 121000, revision: 11);
+    }
+
+    public function test_likes_only_response_keeps_the_other_profile_details(): void
+    {
+        Profile::factory()->lastValidBeforeIncident()->create(['name' => 'Madison Ivy', 'about' => 'Profile bio']);
+        $this->fakeUpstream(new Response(200, [], self::fixture('incident-changed-format')));
+
+        $this->runJob();
+
+        $profile = Profile::sole();
+        $this->assertSame(['Madison Ivy', 'Profile bio'], [$profile->name, $profile->about]);
     }
 
     #[DataProvider('explicitZeroResponses')]
@@ -128,7 +140,7 @@ class RefreshProfileJobTest extends TestCase
 
         try {
             $this->app->call([$job, 'handle']);
-        } catch (APIException|\App\Exceptions\InvalidProfileResponse) {
+        } catch (APIException|InvalidProfileResponse) {
         }
     }
 

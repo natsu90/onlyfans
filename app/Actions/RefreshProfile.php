@@ -2,9 +2,11 @@
 
 namespace App\Actions;
 
+use App\DTOs\ProfileSnapshot;
 use App\Exceptions\InvalidProfileResponse;
 use App\Models\Profile;
 use App\Services\OnlyFans\ProfileFetcher;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use OnlyFansAPI\Core\Exceptions\APIException;
@@ -37,10 +39,44 @@ class RefreshProfile
             throw $exception;
         }
 
-        $profile->update([...$snapshot->toAttributes(), 'last_refreshed_at' => now()]);
-        Log::info('Profile refreshed.', ['profile' => $username, 'likes' => $snapshot->likes]);
+        return $this->store($profile, $snapshot);
+    }
 
-        return $profile;
+    /**
+     * The row lock makes the comparison and the write one step, so concurrent
+     * jobs cannot both pass the check and let the older response win. It is
+     * taken after the request, so a slow upstream never holds it.
+     */
+    private function store(Profile $profile, ProfileSnapshot $snapshot): Profile
+    {
+        return DB::transaction(function () use ($profile, $snapshot): Profile {
+            $current = Profile::query()->lockForUpdate()->findOrFail($profile->id);
+            $context = ['profile' => $current->username, 'likes' => $snapshot->likes, 'revision' => $snapshot->revision];
+
+            if ($this->isOutdated($snapshot, $current)) {
+                Log::info('Outdated profile response ignored.', [...$context, 'stored_revision' => $current->revision]);
+
+                return $current;
+            }
+
+            $current->update([...$snapshot->toAttributes(), 'last_refreshed_at' => now()]);
+            Log::info('Profile refreshed.', $context);
+
+            return $current;
+        });
+    }
+
+    /**
+     * Live responses have no revision, so they are ordered by when the data was
+     * observed. An equal value is a replay of the same data and is accepted.
+     */
+    private function isOutdated(ProfileSnapshot $snapshot, Profile $current): bool
+    {
+        if ($snapshot->revision !== null) {
+            return $current->revision !== null && $snapshot->revision < $current->revision;
+        }
+
+        return $current->observed_at !== null && $snapshot->observedAt->startOfSecond()->lt($current->observed_at);
     }
 
     /**

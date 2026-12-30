@@ -54,6 +54,24 @@ class FetchProfileTest extends TestCase
         $this->assertSame(618400, Profile::sole()->likes);
     }
 
+    public function test_older_cached_response_does_not_overwrite_newer_data(): void
+    {
+        $this->travelTo('2026-12-30 08:00:00');
+        Profile::factory()->create([
+            'username' => 'madison420ivy',
+            'likes' => 618500,
+            'observed_at' => '2026-12-29 06:00:00',
+            'last_refreshed_at' => '2026-12-29 06:00:00',
+        ]);
+        $this->fakeUpstream(new Response(200, [], $this->liveBody()));
+
+        $this->artisan('profiles:fetch', ['username' => 'madison420ivy'])->assertSuccessful();
+
+        $profile = Profile::sole();
+        $this->assertSame(618500, $profile->likes);
+        $this->assertSame('2026-12-29 06:00:00', $profile->last_refreshed_at->toDateTimeString());
+    }
+
     public function test_explicit_zero_likes_is_stored(): void
     {
         $this->fakeUpstream(new Response(200, [], $this->liveBody(['favoritedCount' => 0])));
@@ -109,7 +127,7 @@ class FetchProfileTest extends TestCase
             'html gateway error' => [new Response(502, [], '<html>Bad gateway</html>'), 'HTTP 502'],
             'unknown profile' => [new Response(404, [], '{}'), 'HTTP 404'],
             'connection failure' => [new ConnectException('Timed out', new Request('GET', '/')), 'Connection error'],
-            'empty success body' => [new Response(200), 'Invalid response: data object is missing'],
+            'empty success body' => [new Response(200), 'Invalid response: body is not a JSON object'],
             'missing likes' => [
                 new Response(200, [], '{"data":{"id":1,"username":"madison420ivy","favoritesCount":17}}'),
                 'Invalid response: favoritedCount is missing',

@@ -7,13 +7,17 @@ use Carbon\CarbonImmutable;
 final readonly class ProfileSnapshot
 {
     /**
-     * @param  array<string, mixed>  $payload
+     * Only full profile responses have a payload. Without one, the profile
+     * details are unknown rather than empty.
+     *
+     * @param  array<string, mixed>|null  $payload
      */
     public function __construct(
-        public int $onlyfansId,
         public int $likes,
         public CarbonImmutable $observedAt,
-        public array $payload,
+        public ?int $revision = null,
+        public ?array $payload = null,
+        public ?int $onlyfansId = null,
         public ?string $name = null,
         public ?string $about = null,
         public ?string $location = null,
@@ -29,13 +33,26 @@ final readonly class ProfileSnapshot
     ) {}
 
     /**
+     * Get the columns this response has values for, leaving out unknown ones so
+     * that they keep their stored values.
+     *
      * @return array<string, mixed>
      */
     public function toAttributes(): array
     {
+        $attributes = ['likes' => $this->likes, 'observed_at' => $this->observedAt];
+
+        if ($this->revision !== null) {
+            $attributes['revision'] = $this->revision;
+        }
+
+        if ($this->payload === null) {
+            return $attributes;
+        }
+
         return [
+            ...$attributes,
             'onlyfans_id' => $this->onlyfansId,
-            'likes' => $this->likes,
             'name' => $this->name,
             'about' => $this->about,
             'location' => $this->location,
@@ -49,7 +66,6 @@ final readonly class ProfileSnapshot
             'photos_count' => $this->photosCount,
             'videos_count' => $this->videosCount,
             'payload' => $this->payload,
-            'observed_at' => $this->observedAt,
         ];
     }
 }

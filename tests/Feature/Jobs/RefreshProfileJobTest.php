@@ -103,6 +103,38 @@ class RefreshProfileJobTest extends TestCase
         ];
     }
 
+    #[DataProvider('refreshIntervals')]
+    public function test_successful_refresh_schedules_the_next_one_by_likes(int $likes, string $nextRefreshAt): void
+    {
+        $this->travelTo('2026-12-30 08:00:00');
+        $this->fakeUpstream(new Response(200, [], json_encode(['likes' => $likes, 'revision' => 11])));
+
+        $this->runJob();
+
+        $this->assertSame($nextRefreshAt, Profile::sole()->next_refresh_at->toDateTimeString());
+    }
+
+    /**
+     * @return array<string, array{int, string}>
+     */
+    public static function refreshIntervals(): array
+    {
+        return [
+            'exactly 100,000 likes waits 72 hours' => [100000, '2027-01-02 08:00:00'],
+            '100,001 likes waits 24 hours' => [100001, '2026-12-31 08:00:00'],
+        ];
+    }
+
+    public function test_failed_refresh_keeps_the_scheduled_retry_time(): void
+    {
+        Profile::factory()->lastValidBeforeIncident()->create(['next_refresh_at' => '2026-12-30 09:00:00']);
+        $this->fakeUpstream(new Response(500));
+
+        $this->runJob();
+
+        $this->assertSame('2026-12-30 09:00:00', Profile::sole()->next_refresh_at->toDateTimeString());
+    }
+
     public function test_older_revision_arriving_last_does_not_overwrite_newer_data(): void
     {
         Profile::factory()->lastValidBeforeIncident()->create();

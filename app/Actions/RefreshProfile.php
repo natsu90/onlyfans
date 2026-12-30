@@ -59,7 +59,9 @@ class RefreshProfile
                 return $current;
             }
 
-            $current->update([...$snapshot->toAttributes(), 'last_refreshed_at' => now()]);
+            $current->fill([...$snapshot->toAttributes(), 'last_refreshed_at' => now()]);
+            $current->next_refresh_at = now()->addHours($current->hoursBetweenRefreshes());
+            $current->save();
             Log::info('Profile refreshed.', $context);
 
             return $current;

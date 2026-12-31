@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\OnlyFans\WorkloadUpstream;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
@@ -22,7 +23,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind('onlyfansapi.handler', fn (): HandlerStack => HandlerStack::create());
+        $this->app->bind('onlyfansapi.handler', fn (Application $app): HandlerStack => HandlerStack::create(
+            config('services.onlyfansapi.fake') && ! $app->isProduction() ? $app->make(WorkloadUpstream::class) : null
+        ));
 
         $this->app->singleton(Client::class, function (Application $app): Client {
             $handler = $app->make('onlyfansapi.handler');

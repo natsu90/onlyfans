@@ -26,11 +26,11 @@ class ScheduleProfileRefreshes extends Command
 
         Profile::query()
             ->dueForRefresh()
-            ->select(['id', 'username'])
+            ->select(['id', 'username', 'account'])
             ->chunkById(self::CHUNK_SIZE, function (Collection $profiles) use (&$due): void {
                 Profile::whereKey($profiles->modelKeys())->update(['next_refresh_at' => now()->addHour()]);
 
-                $profiles->each(fn (Profile $profile) => RefreshProfileJob::dispatch($profile->username));
+                $profiles->each(fn (Profile $profile) => RefreshProfileJob::dispatch($profile->username, $profile->account));
                 $due += $profiles->count();
             });
 

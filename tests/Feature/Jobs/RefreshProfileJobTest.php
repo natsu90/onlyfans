@@ -2,12 +2,10 @@
 
 namespace Tests\Feature\Jobs;
 
-use App\Exceptions\InvalidProfileResponse;
 use App\Jobs\RefreshProfileJob;
 use App\Models\Profile;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
-use OnlyFansAPI\Core\Exceptions\APIException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Concerns\FakesOnlyFansUpstream;
 use Tests\TestCase;
@@ -162,18 +160,11 @@ class RefreshProfileJobTest extends TestCase
         $this->assertStored(likes: 120000, revision: 10);
     }
 
-    /**
-     * Whether a failure throws or releases the job is a queue decision, so these
-     * tests only judge the stored data. Database errors must still surface.
-     */
     private function runJob(): void
     {
         $job = (new RefreshProfileJob('incident-profile'))->withFakeQueueInteractions();
 
-        try {
-            $this->app->call([$job, 'handle']);
-        } catch (APIException|InvalidProfileResponse) {
-        }
+        $this->app->call([$job, 'handle']);
     }
 
     private function assertStored(int $likes, int $revision): void

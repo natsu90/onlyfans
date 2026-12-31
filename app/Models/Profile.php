@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Model;
 use Laravel\Scout\Searchable;
 
 #[Fillable([
-    'username', 'onlyfans_id', 'name', 'about', 'location', 'website', 'avatar_url', 'header_url',
+    'username', 'account', 'onlyfans_id', 'name', 'about', 'location', 'website', 'avatar_url', 'header_url',
     'is_verified', 'joined_on', 'subscribe_price', 'likes', 'posts_count', 'photos_count', 'videos_count',
     'payload', 'revision', 'observed_at', 'last_attempted_at', 'last_refreshed_at', 'last_failed_at',
     'last_failure_reason', 'next_refresh_at',
